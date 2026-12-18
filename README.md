@@ -16,5 +16,11 @@
 ## Tech
 WebGL2, GLSL fragment shader, vanilla JavaScript, Canvas 2D. Single file, no build step.
 
+## How it works
+Each pixel casts a ray from the camera. The ray is bent step by step with a Schwarzschild-style deflection term, and every crossing of the disk plane is shaded with temperature, Doppler beaming and spiral turbulence, then blended with transmittance. Rays that fall inside the horizon stay black, and the rest sample a procedural star field.
+
+## Accuracy
+This is a real-time visual simulator, not a research-grade solver. The 3D view uses an approximate light-bending model and a stylised disk. The 2D lab and the Kerr radii plots use the standard analytic formulas.
+
 ## Run locally
 Open `index.html` in a WebGL2-capable browser, or run `python -m http.server`.
