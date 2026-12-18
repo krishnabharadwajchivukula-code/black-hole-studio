@@ -1,0 +1,310 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Black Hole Simulator Studio</title>
+<meta name="claude:search" content="Interactive black hole simulator studio with a WebGL ray-traced spiral accretion disk, jets and gravitational lensing. Includes a 2D light-ray lab, effective potential and Kerr radii plots, and mass presets. Resembles an artist's rendering of a black hole.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#07080c;--pn:#0e1118;--ln:#242a38;--tx:#e8ebf2;--mu:#8e97ab;--ac:#ffb347;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.4 "Segoe UI",system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+h1{font:600 17px Georgia,serif;margin:0;letter-spacing:.2px}
+nav{display:flex;gap:4px}
+nav button,.btn,select{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:6px 11px;cursor:pointer;font:inherit}
+nav button.on,.btn.on{border-color:var(--ac);color:var(--ac)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac)}
+main{flex:1;min-height:0;position:relative}
+.tab{display:none;position:absolute;inset:0}.tab.on{display:flex}
+#stage{flex:1;position:relative;min-width:0}
+canvas.full{position:absolute;inset:0;width:100%;height:100%}
+#c{cursor:grab;touch-action:none}
+#bl{pointer-events:none;mix-blend-mode:screen;filter:blur(12px) brightness(1.2) contrast(1.6)}
+#bar{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:3}
+#hud{position:absolute;left:10px;bottom:8px;background:rgba(7,8,12,.7);padding:4px 9px;border-radius:6px;color:var(--mu);font-size:11.5px;pointer-events:none}
+#side{width:272px;overflow-y:auto;background:var(--pn);border-left:1px solid var(--ln);padding:10px 12px}
+#side h3{margin:12px 0 2px;font:600 12px Georgia,serif;color:var(--ac)}
+#side label{display:flex;justify-content:space-between;margin-top:6px;color:#cfd5e3}#side label span{color:var(--ac)}
+#side input[type=range]{width:100%;accent-color:var(--ac)}#side select,#side .btn{width:100%;margin-top:6px}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#08090e;color:#ff8a75;z-index:9;padding:20px;white-space:pre-wrap}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:8px 12px;border-top:1px solid var(--ln);background:var(--pn)}
+.m{border:1px solid var(--ln);border-radius:8px;padding:6px 10px}.m small{color:var(--mu);display:block}.m b{font-size:14px}
+.lab{flex-direction:column;overflow:auto;padding:14px;gap:12px}.lab .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.lab canvas{width:100%;max-width:980px;background:#0b0d13;border:1px solid var(--ln);border-radius:8px}
+.lab label{display:flex;gap:8px;align-items:center;color:#cfd5e3}.lab input[type=range]{accent-color:var(--ac)}
+.note{color:var(--mu);max-width:900px}
+@media(max-width:760px){#side{position:absolute;right:0;top:0;bottom:0;width:80%;max-width:300px;display:none;z-index:4}#side.show{display:block}}
+</style></head><body><div id="app">
+<header><h1>Black Hole Simulator Studio</h1>
+<nav><button class="on" data-t="t3">3D ray tracer</button><button data-t="t2">Light-ray lab</button><button data-t="tp">Potentials &amp; Kerr radii</button></nav>
+<span style="flex:1"></span>
+<label style="display:flex;gap:6px;align-items:center">Mass <select id="mass"></select></label></header>
+<main>
+<section class="tab on" id="t3"><div id="stage"><canvas id="c" class="full"></canvas><canvas id="bl" class="full"></canvas>
+<div id="bar"><button class="btn" id="bPause">Pause</button><button class="btn on" id="bOrbit">Auto-orbit</button><button class="btn" id="bClear">Clear spots</button><button class="btn" id="bShot">HD shot</button><button class="btn" id="bPanel">Controls</button></div>
+<div id="hud"></div><div id="err"></div></div>
+<aside id="side"></aside></section>
+<section class="tab lab" id="t2"><div class="row">
+<label>Rays <input type="range" id="nr" min="15" max="121" step="2" value="61"><span id="nrv">61</span></label>
+<label>Impact spread <input type="range" id="sp" min="2" max="12" step=".5" value="6"><span id="spv">6</span></label></div>
+<canvas id="c2" width="980" height="560"></canvas>
+<p class="note" id="n2"></p></section>
+<section class="tab lab" id="tp"><div class="row"><label>Angular momentum L <input type="range" id="L" min="1.5" max="3" step=".05" value="2"><span id="Lv">2</span></label>
+<label>Spin a* <input type="range" id="as" min="-.98" max=".98" step=".02" value="0"><span id="asv">0</span></label></div>
+<div class="row"><canvas id="cp1" width="620" height="380" style="width:48%;min-width:300px"></canvas><canvas id="cp2" width="620" height="380" style="width:48%;min-width:300px"></canvas></div>
+<p class="note">Left: effective potential of a massive particle (Schwarzschild, units of r<sub>s</sub>). Right: horizon, photon orbit and ISCO against spin. Prograde orbits (a*&gt;0) move inward; retrograde ones move out.</p></section>
+</main>
+<div id="metrics"></div></div>
+
+<script id="vs" type="x-shader">#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}
+</script>
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;
+out vec4 O;
+uniform vec2 uRes;uniform float uT;
+uniform vec3 uCam,uR,uU,uF,uC0,uC1,uC2,uC3;uniform vec3 uCl[8];
+uniform float uFov,uIn,uOut,uSpin,uStreak,uRings,uExp,uDop,uLens,uHaze,uStars,uRing,uJet,uSign,uDust,uArms;
+uniform int uSteps;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float h31(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float nz3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+vec3 ramp(float t){t=clamp(t,0.0,1.0);
+if(t<0.25)return mix(uC0,uC1,t/0.25);if(t<0.62)return mix(uC1,uC2,(t-0.25)/0.37);return mix(uC2,uC3,(t-0.62)/0.38);}
+vec3 sky(vec3 d){vec3 c=vec3(0.004,0.004,0.010)+vec3(0.012,0.006,0.004)*nz3(d*3.0);
+for(int L=0;L<3;L++){float S=55.0*float(L+1);vec3 q=d*S,id=floor(q);float h=h31(id+float(L)*7.0);
+if(h>1.0-0.05*uStars){vec3 cen=id+0.5+(vec3(h31(id+1.7),h31(id+4.1),h31(id+9.3))-0.5)*0.6;
+float s=1.0-smoothstep(0.0,0.10+0.12*h31(id+2.2),length(q-cen));s*=s;
+vec3 sc=mix(vec3(1.0,0.8,0.6),vec3(0.7,0.85,1.0),h31(id+5.5));c+=s*sc*(0.5+1.2*pow(h31(id+3.3),3.0));}}
+return c;}
+vec4 disk(vec3 h,vec3 rd,float effIn,int k){
+float rr=length(h.xz);if(rr<=effIn||rr>=uOut)return vec4(0.0);
+float s=(rr-effIn)/(uOut-effIn);
+float rad=smoothstep(0.0,0.04,s)*pow(1.0-s,1.0);
+float om=uSign*uSpin*2.2/pow(rr,1.5);
+float a=atan(h.z,h.x)-om*uT+2.6*log(rr);
+vec3 q=vec3(cos(a),sin(a),0.0)*6.0+vec3(0.0,0.0,rr*1.2);
+float n=nz3(q)*0.6+nz3(q*2.4+vec3(0.0,0.0,rr))*0.3+nz3(q*6.0+rr)*0.1;
+n=mix(0.5,n,uStreak);
+float arm=mix(1.0,0.3+1.1*pow(0.5+0.5*sin(2.0*a),1.4),uArms);
+float bands=0.35+0.65*smoothstep(-0.6,0.8,sin(rr*uRings*0.9+1.4*n));
+float gaps=1.0-0.9*smoothstep(0.95,0.995,sin(rr*uRings*0.55+2.0*n+1.0));
+float temp=pow(effIn/rr,0.8);
+vec3 tang=normalize(vec3(-h.z,0.0,h.x))*uSign;
+float beta=clamp(uDop*sqrt(0.5*uLens/rr)*1.1,0.0,0.8);
+float D=clamp(sqrt(1.0-beta*beta)/(1.0-beta*dot(tang,-rd)),0.4,2.6);
+float I=(0.28+2.6*pow(temp,1.5))*mix(0.5,1.7,n)*bands*gaps*arm*pow(D,2.4)*rad;
+I*=1.0-uDust*smoothstep(0.35,0.95,s)*(1.0-n);
+float E=0.0;
+for(int i=0;i<8;i++){if(uCl[i].z>0.0){float cr=uCl[i].x;float ca=uCl[i].y+uSign*uSpin*2.2/pow(cr,1.5)*uT;
+vec2 dd=h.xz-cr*vec2(cos(ca),sin(ca));E+=uCl[i].z*exp(-dot(dd,dd)/(0.22+0.05*cr));}}
+I+=E*4.5*rad;
+float t=clamp(pow(temp,0.75)*(0.8+0.35*n)*pow(D,0.5)*1.15+E*0.3,0.0,1.0);
+float al=clamp(rad*(0.8+0.2*n),0.0,0.95);
+return vec4(ramp(t)*I*(k==0?1.0:1.15),al);}
+void main(){
+vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uRes.y;
+vec3 v=normalize(uF+uFov*(uv.x*uR+uv.y*uU));vec3 p=uCam;
+float rs=max(uLens,0.05);vec3 hv=cross(p,v);float h2=dot(hv,hv)*rs;
+float effIn=max(uIn,1.6*rs);
+vec3 acc=vec3(0.0);float T=1.0;bool fell=false;int k=0;vec3 ringCol=ramp(0.92);
+for(int i=0;i<400;i++){
+if(i>=uSteps)break;
+float r=length(p);if(r<rs){fell=true;break;}
+if(r>60.0&&dot(p,v)>0.0)break;
+float dt=clamp(0.045*r*clamp(abs(p.y)/1.5,0.35,1.0),0.015,1.0);
+vec3 a=-1.5*h2*p/max(r*r*r*r*r,1e-4);
+vec3 v2=normalize(v+a*dt);vec3 p2=p+v2*dt;
+float x=r/(1.5*rs)-1.0;
+acc+=T*uRing*exp(-x*x*45.0)*dt*1.1/rs*ringCol;
+float rr0=length(p.xz);
+if(abs(p.y)<2.5&&rr0<uOut){float kk=pow(effIn/max(rr0,0.2),1.4);
+float rd=smoothstep(effIn*0.7,effIn*1.3,rr0)*(1.0-smoothstep(uOut*0.3,uOut,rr0));
+acc+=T*uHaze*0.17*exp(-p.y*p.y*2.0)*rd*kk*dt*ramp(0.35+0.4*kk);}
+if(uJet>0.0){float ay=abs(p.y);
+if(ay>0.8&&ay<40.0){float jw=0.3+0.08*ay;float jd=exp(-dot(p.xz,p.xz)/(jw*jw));
+float pulse=0.75+0.25*sin(ay*2.0-uT*6.0);
+vec3 jc=(p.y>0.0)?vec3(0.38,0.42,1.0):vec3(0.9,0.2,0.12)*0.5;
+acc+=T*uJet*jd*dt*0.4/(1.0+ay*0.1)*jc*pulse;}}
+if(p.y*p2.y<=0.0&&p.y!=p2.y){float f=clamp(p.y/(p.y-p2.y),0.0,1.0);
+vec4 d=disk(mix(p,p2,f),v2,effIn,k);acc+=T*d.rgb;T*=1.0-d.a;if(d.a>0.02)k++;}
+p=p2;v=v2;if(T<0.02)break;}
+if(!fell&&length(p)<rs*1.05)fell=true;
+if(any(isnan(acc))||any(isinf(acc)))acc=vec3(0.0);
+vec3 col=max(acc,vec3(0.0));
+if(!fell)col+=T*sky(normalize(v));
+col*=uExp;
+col=clamp((col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14),0.0,1.0);
+col=pow(col,vec3(1.0/2.2));
+vec2 q=gl_FragCoord.xy/uRes-0.5;col*=1.0-0.7*dot(q,q);
+col+=(h21(gl_FragCoord.xy+fract(uT)*91.0)-0.5)*0.015;
+O=vec4(clamp(col,0.0,1.0),1.0);}
+</script>
+
+<script>
+const $=id=>document.getElementById(id),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t));
+ if(b.dataset.t==='t2')draw2d();if(b.dataset.t==='tp')drawPot();});
+/* ---------- parameters ---------- */
+const PALS=[
+ [[.07,.02,.01],[.78,.10,.06],[1,.68,.18],[1,.97,.86]],  /* Britannica */
+ [[.15,.03,0],[1,.45,.1],[1,.9,.7],[.75,.88,1]],          /* Cinematic */
+ [[.04,.08,.36],[.18,.42,.98],[.58,.78,1],[1,1,1]],       /* Blue quasar */
+ [[.18,0,.02],[.76,.04,.04],[.98,.36,.16],[1,.84,.68]],   /* Crimson */
+ [[.03,.14,.16],[.07,.54,.48],[.42,.92,.75],[.92,1,.96]], /* Emerald */
+ [[.52,.09,.02],[.98,.48,.14],[1,.86,.64],[.85,.92,1]]];  /* White-hot */
+const PALN=['Britannica red-gold','Cinematic gold','Blue quasar','Crimson storm','Emerald wind','White-hot plasma'];
+const S=[['Camera',[['dist','Distance',3,65,.5],['pitch','Tilt',-85,85,1],['roll','Roll',-180,180,1],['fov','Field of view',20,105,1]]],
+['Accretion disk',[['in','Inner edge',1,6,.05],['out','Outer edge',5,30,.5],['spin','Spin speed',0,4,.05],['arms','Spiral arms',0,1,.05],['turb','Swirl streaks',0,1,.05],['rings','Ring bands',2,24,1],['dust','Dust lanes',0,1,.05],['hot','Hot spot',0,3,.05]]],
+['Spacetime & light',[['lens','Hole size / lensing',.15,1.6,.05],['kerr','Spin direction',-1,1,2],['ring','Photon ring',0,2,.05],['haze','Corona glow',0,2,.05],['jet','Jets',0,2,.05],['dop','Doppler beaming',0,1.5,.05]]],
+['Look',[['exp','Exposure',.2,2.5,.05],['bloom','Bloom',0,1.5,.05],['stars','Stars',0,3,.1]]],
+['Motion & quality',[['orbit','Auto-orbit deg/s',-15,15,.5],['speed','Time speed',0,4,.1],['steps','Ray steps',60,400,20],['res','Resolution',.3,1,.05]]]];
+const INIT={yaw:30,dist:17,pitch:52,roll:-28,fov:60,in:1.9,out:17,spin:1.1,arms:1,turb:1,rings:12,dust:.5,hot:1,lens:.4,kerr:1,ring:.5,haze:.5,jet:1.3,dop:.5,exp:1.1,bloom:.8,stars:1.3,orbit:.6,speed:1,steps:240,res:.8,pal:0};
+const PRESETS={'Britannica spiral':{},
+ 'Gargantua close-up':{pal:1,dist:13,pitch:6,roll:-10,lens:1,ring:.9,jet:0,arms:.3,hot:0,dust:.6,in:1.75,out:15},
+ 'Blue quasar + jets':{pal:2,pitch:20,dist:26,roll:-12,jet:1.7,haze:.9,dop:1,arms:.7},
+ 'Crimson storm':{pal:3,pitch:38,spin:2,jet:.5,arms:1,dist:19},
+ 'Face-on':{pitch:82,roll:0,dist:20,ring:.8,jet:.8},
+ 'Edge-on razor':{pitch:1,dist:22,roll:-4,lens:.8,jet:.6,arms:.3},
+ 'Flat space (no gravity)':{lens:.15,ring:0,roll:0,pitch:35}};
+const P=Object.assign({},INIT);
+const side=$('side');
+side.innerHTML='<select id="pre">'+Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('')+'</select><select id="pal">'+PALN.map((n,i)=>`<option value="${i}">${n}</option>`).join('')+'</select>'+
+ S.map(g=>`<h3>${g[0]}</h3>`+g[1].map(s=>`<label>${s[1]}<span id="v_${s[0]}"></span></label><input type="range" id="i_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[0]==='kerr'?1:s[4]}">`).join('')).join('')+
+ '<label>Auto quality <input type="checkbox" id="auto" checked></label><button class="btn" id="rst">Reset view</button><button class="btn" id="exp">Export scene (JSON)</button><button class="btn" id="imp">Import scene (JSON)</button><input type="file" id="file" accept=".json" hidden>';
+const keys=S.flatMap(g=>g[1].map(s=>s[0]));
+function sync(){keys.forEach(k=>{$('i_'+k).value=P[k];$('v_'+k).textContent=(+P[k]).toFixed(2).replace(/\.?0+$/,'');});$('pal').value=P.pal;}
+keys.forEach(k=>$('i_'+k).oninput=e=>{P[k]=+e.target.value;sync();if(k==='kerr')metrics();});
+$('pal').onchange=e=>{P.pal=+e.target.value;};
+$('pre').onchange=e=>{Object.assign(P,INIT,PRESETS[e.target.value]);clumps.length=0;sync();metrics();};
+$('rst').onclick=()=>{Object.assign(P,INIT);clumps.length=0;sync();};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(P,null,2)],{type:'application/json'}));a.download='black_hole_scene.json';a.click();};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);for(const k in d)if(k in INIT)P[k]=+d[k];sync();metrics();}catch(x){alert('Could not read that scene file.');}});};
+$('bPanel').onclick=()=>side.classList.toggle('show');
+/* ---------- metrics ---------- */
+const MASSES=[['Cygnus X-1 (21.2 M☉)',21.2],['GW150914 remnant (62 M☉)',62],['Sagittarius A* (4.0e6 M☉)',4e6],['NGC 1277 (1.7e9 M☉)',1.7e9],['M87* (6.5e9 M☉)',6.5e9],['TON 618 (6.6e10 M☉)',6.6e10]];
+$('mass').innerHTML=MASSES.map((m,i)=>`<option value="${i}">${m[0]}</option>`).join('');$('mass').value=2;$('mass').onchange=()=>metrics();
+function kerrR(a){const A=Math.min(Math.abs(a),.998);
+ const rp=.5+Math.sqrt(Math.max(.25-.25*A*A,0));
+ const rph=.5*(1+Math.cos(2/3*Math.acos(clamp(-a,-.999,.999))));
+ const z1=Math.cbrt(1-A*A)*(Math.cbrt(1+A)+Math.cbrt(1-A)),z2=Math.sqrt(3*A*A+z1*z1);
+ const sq=Math.sqrt(Math.max((3-z1)*(3+z1+2*z2),0));
+ return [rp,rph,.5*(3+z2+(a>=0?-sq:sq))];}
+function fmtT(s){for(const[u,n]of[['yr',31557600],['days',86400],['h',3600],['min',60]])if(s>=n)return(s/n).toFixed(2)+' '+u;return s.toFixed(2)+' s';}
+const sg=x=>x>=1e6?x.toExponential(2):x.toLocaleString(undefined,{maximumFractionDigits:1});
+let aSpin=0.5;
+function metrics(){const M=MASSES[$('mass').value][1],rs=2.9532*M,a=aSpin;
+ const [rp,rph,ri]=kerrR(a),riM=2*ri,eta=Math.max(0,1-Math.sqrt(Math.max(1-2/(3*riM),0)));
+ const tg=rs/(2*299792.458),per=2*Math.PI*(Math.pow(riM,1.5)+Math.abs(a))*tg;
+ const m=[['Event horizon',sg(rp*rs)+' km',rp.toFixed(3)+' r_s'],['Photon orbit',sg(rph*rs)+' km',rph.toFixed(3)+' r_s'],['ISCO',sg(ri*rs)+' km',ri.toFixed(3)+' r_s'],['ISCO period',fmtT(per),'spin a* = '+a.toFixed(2)],['Efficiency',(eta*100).toFixed(1)+' %','T_H = '+(6.169e-8/M).toExponential(2)+' K']];
+ $('metrics').innerHTML=m.map(x=>`<div class="m"><small>${x[0]}</small><b>${x[1]}</b><small>${x[2]}</small></div>`).join('');}
+metrics();
+/* ---------- WebGL ---------- */
+const cv=$('c'),bl=$('bl'),bx=bl.getContext('2d');
+function fail(m){const e=$('err');e.style.display='flex';e.textContent=m;throw new Error(m);}
+const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
+if(!gl)fail('WebGL2 is unavailable. Enable hardware acceleration and reload.');
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s.trim());gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(x));return x;}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,$('vs').textContent));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,$('fs').textContent));
+gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))fail(gl.getProgramInfoLog(pr));gl.useProgram(pr);
+const U={};['uRes','uT','uCam','uR','uU','uF','uC0','uC1','uC2','uC3','uCl','uFov','uIn','uOut','uSpin','uStreak','uRings','uExp','uDop','uLens','uHaze','uStars','uRing','uJet','uSign','uDust','uArms','uSteps'].forEach(n=>U[n]=gl.getUniformLocation(pr,n));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+let T=0,G=null,paused=false,orbitOn=true,drag=false,moved=0,lx=0,ly=0,vy=0,vp=0,hq=false,shot=false;const clumps=[];
+const sign=()=>P.kerr<0?-1:1,omega=r=>sign()*P.spin*2.2/Math.pow(r,1.5);
+$('bPause').onclick=()=>{paused=!paused;$('bPause').textContent=paused?'Resume':'Pause';$('bPause').classList.toggle('on',paused);};
+$('bOrbit').onclick=()=>{orbitOn=!orbitOn;$('bOrbit').classList.toggle('on',orbitOn);};
+$('bClear').onclick=()=>{clumps.length=0;};$('bShot').onclick=()=>{hq=true;shot=true;};
+addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('bPause').click();}else if(e.key==='r')$('rst').click();else if(e.key==='o')$('bOrbit').click();});
+cv.onpointerdown=e=>{drag=true;moved=0;lx=e.clientX;ly=e.clientY;vy=vp=0;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';};
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);vy=-dx*.3;vp=dy*.3;P.yaw+=vy;P.pitch=clamp(P.pitch+vp,-85,85);sync();};
+cv.onpointerup=e=>{drag=false;cv.style.cursor='grab';if(moved<6)addSpot(e.clientX,e.clientY);};
+cv.addEventListener('wheel',e=>{e.preventDefault();P.dist=clamp(P.dist*Math.exp(e.deltaY*.001),3,65);sync();},{passive:false});
+function addSpot(mx,my){if(!G)return;const b=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight;
+ const ux=(mx-b.left-W/2)/H,uy=-(my-b.top-H/2)/H,fv=2*Math.tan(P.fov*Math.PI/360);
+ const d=norm(add(G.f,add(mul(G.r,fv*ux),mul(G.u,fv*uy))));if(d[1]*G.cam[1]>=0)return;
+ const t=-G.cam[1]/d[1],hx=G.cam[0]+d[0]*t,hz=G.cam[2]+d[2]*t,r=Math.hypot(hx,hz);
+ if(r<Math.max(P.in,1.6*P.lens)||r>P.out)return;clumps.push({r,a0:Math.atan2(hz,hx)-omega(r)*T,t0:T});if(clumps.length>7)clumps.shift();}
+const CL=new Float32Array(24);let last=performance.now(),fr=0,ft=0;
+function frame(now){try{draw(now);}catch(x){fail('Render error: '+x.message);}requestAnimationFrame(frame);}
+function draw(now){
+ const rdt=(now-last)/1000,dt=Math.min(rdt,.1);last=now;
+ if($('t3').classList.contains('on')===false)return;
+ if(!paused)T+=dt*P.speed;
+ if(!drag){if(orbitOn)P.yaw+=P.orbit*dt;P.yaw+=vy;P.pitch=clamp(P.pitch+vp,-85,85);vy*=.93;vp*=.93;if(Math.abs(vy)<.005)vy=0;if(Math.abs(vp)<.005)vp=0;}
+ const R=hq?1:P.res,w=Math.max(2,Math.floor(cv.clientWidth*R)),h=Math.max(2,Math.floor(cv.clientHeight*R));
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+ const bw=Math.max(2,w>>2),bh=Math.max(2,h>>2);if(bl.width!==bw||bl.height!==bh){bl.width=bw;bl.height=bh;}
+ const y=P.yaw*Math.PI/180,pt=P.pitch*Math.PI/180,rl=P.roll*Math.PI/180;
+ const cam=[P.dist*Math.cos(pt)*Math.cos(y),P.dist*Math.sin(pt),P.dist*Math.cos(pt)*Math.sin(y)],f=norm(mul(cam,-1));
+ const rRaw=norm(cross(f,[0,1,0])),uRaw=cross(rRaw,f),cr=Math.cos(rl),sr=Math.sin(rl);
+ const r=add(mul(rRaw,cr),mul(uRaw,sr)),u=add(mul(uRaw,cr),mul(rRaw,-sr));G={cam,f,r,u};
+ CL.fill(0);CL[0]=5;CL[1]=1;CL[2]=P.hot;let n=1;
+ for(let i=clumps.length-1;i>=0&&n<8;i--,n++){const c=clumps[i],z=1-(T-c.t0)/25;if(z<=0){clumps.splice(i,1);continue;}CL[n*3]=c.r;CL[n*3+1]=c.a0;CL[n*3+2]=1.2*z;}
+ gl.viewport(0,0,w,h);const pc=PALS[P.pal]||PALS[0];
+ gl.uniform2f(U.uRes,w,h);gl.uniform1f(U.uT,T);gl.uniform3fv(U.uCam,cam);gl.uniform3fv(U.uR,r);gl.uniform3fv(U.uU,u);gl.uniform3fv(U.uF,f);
+ gl.uniform3fv(U.uC0,pc[0]);gl.uniform3fv(U.uC1,pc[1]);gl.uniform3fv(U.uC2,pc[2]);gl.uniform3fv(U.uC3,pc[3]);gl.uniform3fv(U.uCl,CL);
+ gl.uniform1f(U.uFov,2*Math.tan(P.fov*Math.PI/360));gl.uniform1f(U.uIn,P.in);gl.uniform1f(U.uOut,Math.max(P.out,P.in+1));
+ gl.uniform1f(U.uSpin,P.spin);gl.uniform1f(U.uStreak,P.turb);gl.uniform1f(U.uRings,P.rings);gl.uniform1f(U.uExp,P.exp);gl.uniform1f(U.uDop,P.dop);
+ gl.uniform1f(U.uLens,P.lens);gl.uniform1f(U.uHaze,P.haze);gl.uniform1f(U.uStars,P.stars);gl.uniform1f(U.uRing,P.ring);gl.uniform1f(U.uJet,P.jet);
+ gl.uniform1f(U.uSign,sign());gl.uniform1f(U.uDust,P.dust);gl.uniform1f(U.uArms,P.arms);gl.uniform1i(U.uSteps,hq?400:Math.round(P.steps));
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ bx.drawImage(cv,0,0,bw,bh);bl.style.opacity=clamp(P.bloom,0,1);
+ if(shot){shot=false;hq=false;const oc=document.createElement('canvas');oc.width=w;oc.height=h;const o=oc.getContext('2d');o.drawImage(cv,0,0);
+  o.globalCompositeOperation='screen';o.globalAlpha=clamp(P.bloom,0,1);o.filter='blur(12px) brightness(1.2) contrast(1.6)';o.drawImage(bl,0,0,w,h);
+  oc.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='black_hole.png';a.click();});}
+ fr++;ft+=rdt;
+ if(ft>.6){const fps=fr/ft;$('hud').textContent=Math.round(fps)+' FPS · '+w+'×'+h+' · drag to orbit · scroll to zoom · click the disk to drop a hot spot';
+  if($('auto').checked&&!hq){if(fps<22)P.res=Math.max(.4,+(P.res-.05).toFixed(2));else if(fps>50&&P.res<.95)P.res=+(P.res+.05).toFixed(2);sync();}
+  fr=0;ft=0;}}
+sync();requestAnimationFrame(frame);
+
+/* ---------- 2D light-ray lab (Schwarzschild, r_s = 1) ---------- */
+function draw2d(){
+ const c=$('c2'),g=c.getContext('2d'),W=c.width,H=c.height,sc=W/44,N=+$('nr').value,spread=+$('sp').value;
+ $('nrv').textContent=N;$('spv').textContent=spread;
+ g.fillStyle='#0b0d13';g.fillRect(0,0,W,H);g.strokeStyle='#1c2231';g.lineWidth=1;
+ for(let x=-22;x<=22;x+=2){g.beginPath();g.moveTo(W/2+x*sc,0);g.lineTo(W/2+x*sc,H);g.stroke();}
+ for(let y=-12;y<=12;y+=2){g.beginPath();g.moveTo(0,H/2+y*sc);g.lineTo(W,H/2+y*sc);g.stroke();}
+ let cap=0,lo=0,hi=1e9;
+ for(let i=0;i<N;i++){const b=-spread+2*spread*i/(N-1);let px=-22,py=b,vx=1,vy2=0,fell=false;
+  g.beginPath();g.moveTo(W/2+px*sc,H/2-py*sc);
+  for(let s=0;s<6000;s++){const r2=px*px+py*py,r=Math.sqrt(r2);if(r<1){fell=true;break;}
+   const hh=px*vy2-py*vx,k=-1.5*hh*hh/(r2*r2*r),dt=Math.min(.05*r,.1);
+   vx+=k*px*dt;vy2+=k*py*dt;const l=Math.hypot(vx,vy2);vx/=l;vy2/=l;px+=vx*dt;py+=vy2*dt;
+   g.lineTo(W/2+px*sc,H/2-py*sc);if(Math.abs(px)>23||Math.abs(py)>13)break;}
+  g.strokeStyle=fell?'#ff5a36':'#ffd966';g.globalAlpha=.85;g.stroke();g.globalAlpha=1;
+  if(fell){cap++;lo=Math.max(lo,Math.abs(b));}else hi=Math.min(hi,Math.abs(b));}
+ const circ=(r,col,dash,fill)=>{g.beginPath();g.arc(W/2,H/2,r*sc,0,7);g.setLineDash(dash);if(fill){g.fillStyle=fill;g.fill();}g.strokeStyle=col;g.lineWidth=1.4;g.stroke();g.setLineDash([]);};
+ circ(1,'#ff7b54',[],'#030305');circ(1.5,'#8fa8ff',[6,4]);circ(3,'#5ce1d6',[2,4]);
+ g.fillStyle='#cfd5e3';g.font='12px sans-serif';g.fillText('solid: horizon r = 1   dashed: photon orbit 1.5   dotted: ISCO 3  (units of r_s)',12,H-12);
+ $('n2').textContent='Critical impact parameter b = 3√3/2 ≈ 2.598 r_s. Captured rays (red): '+cap+' of '+N+'; capture brackets between b = '+lo.toFixed(2)+' and '+(hi>1e8?'–':hi.toFixed(2))+' r_s. This lab uses the Schwarzschild case; spin appears in the 3D view and the Kerr radii plot.';}
+['nr','sp'].forEach(i=>$(i).oninput=draw2d);
+
+/* ---------- potential and Kerr radii ---------- */
+function plot(cv,series,xr,yr,xl,yl,vline){
+ const g=cv.getContext('2d'),W=cv.width,H=cv.height,m={l:52,r:14,t:14,b:42};
+ g.fillStyle='#0b0d13';g.fillRect(0,0,W,H);
+ const X=x=>m.l+(x-xr[0])/(xr[1]-xr[0])*(W-m.l-m.r),Y=y=>H-m.b-(y-yr[0])/(yr[1]-yr[0])*(H-m.t-m.b);
+ g.strokeStyle='#1c2231';g.fillStyle='#8e97ab';g.font='11px sans-serif';
+ for(let i=0;i<=5;i++){const x=xr[0]+(xr[1]-xr[0])*i/5,y=yr[0]+(yr[1]-yr[0])*i/5;
+  g.beginPath();g.moveTo(X(x),m.t);g.lineTo(X(x),H-m.b);g.stroke();g.beginPath();g.moveTo(m.l,Y(y));g.lineTo(W-m.r,Y(y));g.stroke();
+  g.fillText(x.toFixed(1),X(x)-8,H-m.b+14);g.fillText(y.toFixed(2),6,Y(y)+4);}
+ g.fillText(xl,W/2-60,H-6);g.save();g.translate(12,H/2+30);g.rotate(-Math.PI/2);g.fillText(yl,0,0);g.restore();
+ if(vline!=null){g.strokeStyle='#ffd966';g.setLineDash([5,4]);g.beginPath();g.moveTo(X(vline),m.t);g.lineTo(X(vline),H-m.b);g.stroke();g.setLineDash([]);}
+ series.forEach((s,k)=>{g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.strokeStyle=s.col;g.lineWidth=2;g.stroke();
+  g.fillStyle=s.col;g.fillText(s.name,m.l+10,m.t+14+k*14);});}
+function drawPot(){
+ const L=+$('L').value,a=+$('as').value;$('Lv').textContent=L;$('asv').textContent=a.toFixed(2);aSpin=a;metrics();
+ const v=[],e=[[1,1],[16,1]];for(let r=1.02;r<=16;r+=.03)v.push([r,(1-1/r)*(1+L*L/(r*r))]);
+ plot($('cp1'),[{name:'V_eff(r), L='+L.toFixed(2),col:'#ffb060',pts:v},{name:'E = 1 rest energy',col:'#6d7899',pts:e}],[1,16],[.85,1.35],'radius r (r_s)','effective potential',3);
+ const pl=[],ph=[],is=[];for(let s=-.99;s<=.99;s+=.01){const k=kerrR(s);pl.push([s,k[0]]);ph.push([s,k[1]]);is.push([s,k[2]]);}
+ plot($('cp2'),[{name:'ISCO',col:'#5ce1d6',pts:is},{name:'photon orbit',col:'#8fa8ff',pts:ph},{name:'horizon r+',col:'#ff7b54',pts:pl}],[-1,1],[0,4.6],'spin a*  (retrograde < 0 < prograde)','radius (r_s)',a);}
+['L','as'].forEach(i=>$(i).oninput=drawPot);
+drawPot();
+</script></body></html>
