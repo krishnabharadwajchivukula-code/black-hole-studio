@@ -1,8 +1,10 @@
 # Black Hole Simulator Studio
 
-Real-time black hole visualizer running entirely in the browser (WebGL2, no dependencies).
+**[▶ Live demo](https://krishnabharadwajchivukula-code.github.io/black-hole-studio/)** · Real-time black hole visualizer running entirely in the browser (WebGL2, no dependencies).
 
-![screenshot](screenshot.png)
+[![Black hole simulator](screenshot.png)](https://krishnabharadwajchivukula-code.github.io/black-hole-studio/)
+
+*Click the image to open the simulator.*
 
 ## Features
 - GPU ray tracer: gravitational lensing, photon ring, Doppler beaming, spiral accretion disk, jets
@@ -11,5 +13,8 @@ Real-time black hole visualizer running entirely in the browser (WebGL2, no depe
 - Effective-potential and Kerr radii plots
 - Mass catalog (Cygnus X-1 to TON 618) with computed physical metrics
 
-## Run
+## Tech
+WebGL2, GLSL fragment shader, vanilla JavaScript, Canvas 2D. Single file, no build step.
+
+## Run locally
 Open `index.html` in a WebGL2-capable browser, or run `python -m http.server`.
